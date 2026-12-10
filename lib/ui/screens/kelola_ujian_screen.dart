@@ -45,9 +45,19 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _namaController.dispose();
+    _mapelController.dispose();
+    _durasiController.dispose();
+    _kodeController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadSoal() async {
     if (widget.ujian?.idUjian != null) {
       final list = await _soalRepo.getSoalByUjian(widget.ujian!.idUjian!);
+      if (!mounted) return;
       setState(() {
         _soalList = list;
       });
@@ -56,14 +66,32 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
 
   void _simpan() async {
     if (_formKey.currentState!.validate()) {
+      final durasi = int.tryParse(_durasiController.text.trim()) ?? 0;
+      if (durasi <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Durasi harus lebih dari 0 menit.')),
+        );
+        return;
+      }
+
+      final kodeUjian = _kodeController.text.trim();
+      final existing = await _ujianRepo.getUjianByKode(kodeUjian);
+      if (!mounted) return;
+      if (existing != null && existing.idUjian != widget.ujian?.idUjian) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kode ujian "$kodeUjian" sudah digunakan.')),
+        );
+        return;
+      }
+
       final u = Ujian(
         idUjian: widget.ujian?.idUjian,
         namaUjian: _namaController.text.trim(),
         mataPelajaran: _mapelController.text.trim(),
-        durasi: int.tryParse(_durasiController.text.trim()) ?? 0,
+        durasi: durasi,
         tanggal: DateTime.now().toIso8601String(),
         status: widget.ujian?.status ?? 'Draft',
-        kodeUjian: _kodeController.text.trim(),
+        kodeUjian: kodeUjian,
       );
 
       try {
@@ -92,9 +120,23 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
 
   bool _isDragging = false;
 
+  String _normalizeKunci(String raw) {
+    final upper = raw.trim().toUpperCase();
+    if (const ['A', 'B', 'C', 'D'].contains(upper)) {
+      return upper;
+    }
+    return 'A';
+  }
+
   Future<void> _processExcelBytes(Uint8List bytes) async {
     try {
+      final idUjian = widget.ujian?.idUjian;
+      if (idUjian == null) {
+        throw StateError('Simpan ujian terlebih dahulu sebelum mengimpor soal.');
+      }
+
       var excel = Excel.decodeBytes(bytes);
+      int importedCount = 0;
 
       for (var table in excel.tables.keys) {
         var sheet = excel.tables[table];
@@ -113,35 +155,56 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
           final opsiB = getStr(2);
           final opsiC = getStr(3);
           final opsiD = getStr(4);
-          final kunciRaw = getStr(5);
-          final kunci = kunciRaw.isNotEmpty ? kunciRaw : 'A';
+          final kunci = _normalizeKunci(getStr(5));
 
           if (teksSoal.isNotEmpty) {
             final s = Soal(
-              idUjian: widget.ujian!.idUjian!,
+              idUjian: idUjian,
               teksSoal: teksSoal,
               opsiA: opsiA,
               opsiB: opsiB,
               opsiC: opsiC,
               opsiD: opsiD,
-              jawabanBenar: kunci.toUpperCase(),
+              jawabanBenar: kunci,
             );
             await _soalRepo.insertSoal(s);
+            importedCount++;
           }
         }
       }
       
+      if (!mounted) return;
+      if (importedCount == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Tidak ada soal ditemukan. Pastikan baris 1 header dan baris 2+ berisi kolom Soal, Opsi A-D, Kunci (A/B/C/D).',
+            ),
+          ),
+        );
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Berhasil mengimpor $importedCount soal dari Excel!')),
+      );
+      _loadSoal();
+    } on UnsupportedError catch (e, st) {
+      debugPrint('Error Excel format: $e\n$st');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Berhasil mengimpor soal dari Excel!')),
+          const SnackBar(
+            content: Text(
+              'Format file tidak didukung. Pastikan file benar-benar disimpan sebagai .xlsx (bukan .xls atau .csv).',
+            ),
+          ),
         );
-        _loadSoal();
       }
     } catch (e, st) {
+      debugPrint('Error Excel: $e\n$st');
       if (mounted) {
-        debugPrint('Error Excel: $e\n$st');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal impor: File rusak atau tidak valid.')),
+          SnackBar(content: Text('Gagal impor Excel: $e')),
         );
       }
     }
@@ -222,34 +285,41 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
             ),
             if (_isEdit) ...[
               const Divider(height: 40),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Daftar Soal', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  Row(
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: _importExcel,
-                        icon: const Icon(Icons.upload_file),
-                        label: const Text('Import Excel'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton.icon(
-                        onPressed: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ManajemenSoalScreen(idUjian: widget.ujian!.idUjian!),
-                            ),
-                          );
-                          _loadSoal();
-                        },
-                        icon: const Icon(Icons.add),
-                        label: const Text('Tambah Soal'),
-                      ),
-                    ],
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    const Text('Daftar Soal', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          onPressed: _importExcel,
+                          icon: const Icon(Icons.upload_file),
+                          label: const Text('Import Excel'),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ManajemenSoalScreen(idUjian: widget.ujian!.idUjian!),
+                              ),
+                            );
+                            _loadSoal();
+                          },
+                          icon: const Icon(Icons.add),
+                          label: const Text('Tambah Soal'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
               DropTarget(
@@ -260,11 +330,12 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                   setState(() => _isDragging = false);
                 },
                 onDragDone: (details) async {
+                  final messenger = ScaffoldMessenger.of(context);
                   setState(() => _isDragging = false);
                   if (details.files.isNotEmpty) {
                     final file = details.files.first;
                     if (!file.name.toLowerCase().endsWith('.xlsx')) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         const SnackBar(content: Text('Hanya file .xlsx yang didukung')),
                       );
                       return;
@@ -273,11 +344,10 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                       final bytes = await file.readAsBytes();
                       await _processExcelBytes(bytes);
                     } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Gagal membaca file: $e')),
-                        );
-                      }
+                      if (!mounted) return;
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Gagal membaca file: $e')),
+                      );
                     }
                   }
                 },
@@ -304,7 +374,7 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _soalList.length,
-                        itemBuilder: (context, index) {
+                        itemBuilder: (itemContext, index) {
                           final soal = _soalList[index];
                           return Card(
                             child: ListTile(
@@ -317,7 +387,7 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                                     icon: const Icon(Icons.edit),
                                     onPressed: () async {
                                       await Navigator.push(
-                                        context,
+                                        itemContext,
                                         MaterialPageRoute(
                                           builder: (_) => ManajemenSoalScreen(
                                             idUjian: widget.ujian!.idUjian!,
@@ -331,18 +401,19 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                                   IconButton(
                                     icon: const Icon(Icons.delete, color: Colors.red),
                                     onPressed: () async {
+                                      final messenger = ScaffoldMessenger.of(itemContext);
                                       final confirm = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
+                                        context: itemContext,
+                                        builder: (dialogContext) => AlertDialog(
                                           title: const Text('Hapus Soal'),
                                           content: const Text('Apakah Anda yakin ingin menghapus soal ini?'),
                                           actions: [
                                             TextButton(
-                                              onPressed: () => Navigator.pop(context, false),
+                                              onPressed: () => Navigator.pop(dialogContext, false),
                                               child: const Text('Batal'),
                                             ),
                                             TextButton(
-                                              onPressed: () => Navigator.pop(context, true),
+                                              onPressed: () => Navigator.pop(dialogContext, true),
                                               child: const Text('Hapus', style: TextStyle(color: Colors.red)),
                                             ),
                                           ],
@@ -351,12 +422,11 @@ class _KelolaUjianScreenState extends State<KelolaUjianScreen> {
                                       
                                       if (confirm == true && soal.idSoal != null) {
                                         await _soalRepo.deleteSoal(soal.idSoal!);
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(content: Text('Soal berhasil dihapus')),
-                                          );
-                                          _loadSoal();
-                                        }
+                                        if (!mounted) return;
+                                        messenger.showSnackBar(
+                                          const SnackBar(content: Text('Soal berhasil dihapus')),
+                                        );
+                                        _loadSoal();
                                       }
                                     },
                                   ),

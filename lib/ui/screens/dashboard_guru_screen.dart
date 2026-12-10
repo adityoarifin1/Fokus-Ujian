@@ -26,6 +26,7 @@ class _DashboardGuruScreenState extends State<DashboardGuruScreen> {
   Future<void> _loadUjian() async {
     setState(() => _isLoading = true);
     final list = await _ujianRepo.getSemuaUjian();
+    if (!mounted) return;
     setState(() {
       _ujianList = list;
       _isLoading = false;
@@ -221,10 +222,13 @@ class _DashboardGuruScreenState extends State<DashboardGuruScreen> {
                                             color: Colors.red),
                                         tooltip: 'Hapus',
                                         onPressed: () async {
+                                          final messenger =
+                                              ScaffoldMessenger.of(context);
                                           final confirm =
                                               await showDialog<bool>(
                                             context: context,
-                                            builder: (context) => AlertDialog(
+                                            builder: (dialogContext) =>
+                                                AlertDialog(
                                               title:
                                                   const Text('Hapus Ujian'),
                                               content: const Text(
@@ -233,13 +237,15 @@ class _DashboardGuruScreenState extends State<DashboardGuruScreen> {
                                                 TextButton(
                                                     onPressed: () =>
                                                         Navigator.pop(
-                                                            context, false),
+                                                            dialogContext,
+                                                            false),
                                                     child:
                                                         const Text('Batal')),
                                                 TextButton(
                                                     onPressed: () =>
                                                         Navigator.pop(
-                                                            context, true),
+                                                            dialogContext,
+                                                            true),
                                                     child: const Text('Hapus',
                                                         style: TextStyle(
                                                             color:
@@ -251,13 +257,12 @@ class _DashboardGuruScreenState extends State<DashboardGuruScreen> {
                                               u.idUjian != null) {
                                             await _ujianRepo
                                                 .deleteUjian(u.idUjian!);
-                                            if (mounted) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(const SnackBar(
-                                                      content: Text(
-                                                          'Ujian berhasil dihapus')));
-                                              _loadUjian();
-                                            }
+                                            if (!mounted) return;
+                                            messenger.showSnackBar(
+                                                const SnackBar(
+                                                    content: Text(
+                                                        'Ujian berhasil dihapus')));
+                                            _loadUjian();
                                           }
                                         },
                                       ),

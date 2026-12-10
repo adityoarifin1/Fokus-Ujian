@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'package:crypto/crypto.dart';
 import '../../models/admin.dart';
 import '../../repositories/admin_repository.dart';
 
@@ -25,76 +23,21 @@ class _KelolaGuruScreenState extends State<KelolaGuruScreen> {
   Future<void> _loadGuru() async {
     setState(() => _isLoading = true);
     final list = await _adminRepo.getAllGuru();
+    if (!mounted) return;
     setState(() {
       _guruList = list;
       _isLoading = false;
     });
   }
 
-  void _tampilDialogForm([Admin? guru]) {
-    final formKey = GlobalKey<FormState>();
-    final usernameController = TextEditingController(text: guru?.username ?? '');
-    final passwordController = TextEditingController(text: guru?.passwordHash ?? '');
-
-    showDialog(
+  void _tampilDialogForm([Admin? guru]) async {
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(guru == null ? 'Tambah Akun Guru' : 'Edit Akun Guru'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: usernameController,
-                  decoration: const InputDecoration(labelText: 'Username'),
-                  validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
-                ),
-                TextFormField(
-                  controller: passwordController,
-                  decoration: const InputDecoration(labelText: 'Password'),
-                  obscureText: true,
-                  validator: (v) => v!.isEmpty ? 'Wajib diisi' : null,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (formKey.currentState!.validate()) {
-                  final bytes = utf8.encode(passwordController.text.trim());
-                  final hash = sha256.convert(bytes).toString();
-                  final newGuru = Admin(
-                    idAdmin: guru?.idAdmin,
-                    username: usernameController.text.trim(),
-                    passwordHash: hash,
-                    role: 'guru',
-                  );
-
-                  if (guru == null) {
-                    await _adminRepo.insertAdmin(newGuru);
-                  } else {
-                    await _adminRepo.updateAdmin(newGuru);
-                  }
-                  
-                  if (mounted) {
-                    Navigator.pop(context);
-                    _loadGuru();
-                  }
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _GuruFormDialog(adminRepo: _adminRepo, guru: guru),
     );
+    if (saved == true && mounted) {
+      _loadGuru();
+    }
   }
 
   void _hapusGuru(Admin guru) async {
@@ -170,6 +113,138 @@ class _KelolaGuruScreenState extends State<KelolaGuruScreen> {
                     );
                   },
                 ),
+    );
+  }
+}
+
+class _GuruFormDialog extends StatefulWidget {
+  final AdminRepository adminRepo;
+  final Admin? guru;
+
+  const _GuruFormDialog({required this.adminRepo, this.guru});
+
+  @override
+  State<_GuruFormDialog> createState() => _GuruFormDialogState();
+}
+
+class _GuruFormDialogState extends State<_GuruFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _usernameController;
+  final TextEditingController _passwordController = TextEditingController();
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _usernameController = TextEditingController(text: widget.guru?.username ?? '');
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _simpan() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    final username = _usernameController.text.trim();
+    final existing = await widget.adminRepo.getAdmin(username);
+    if (existing != null && existing.idAdmin != widget.guru?.idAdmin) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = 'Username "$username" sudah digunakan.';
+      });
+      return;
+    }
+
+    final passwordInput = _passwordController.text.trim();
+    final passwordHash = passwordInput.isNotEmpty
+        ? AdminRepository.hashPassword(passwordInput)
+        : widget.guru!.passwordHash;
+
+    final newGuru = Admin(
+      idAdmin: widget.guru?.idAdmin,
+      username: username,
+      passwordHash: passwordHash,
+      role: 'guru',
+    );
+
+    if (widget.guru == null) {
+      await widget.adminRepo.insertAdmin(newGuru);
+    } else {
+      await widget.adminRepo.updateAdmin(newGuru);
+    }
+
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEdit = widget.guru != null;
+    return AlertDialog(
+      title: Text(isEdit ? 'Edit Akun Guru' : 'Tambah Akun Guru'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: _usernameController,
+              decoration: const InputDecoration(labelText: 'Username'),
+              validator: (v) => v == null || v.trim().isEmpty ? 'Wajib diisi' : null,
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _passwordController,
+              decoration: InputDecoration(
+                labelText: isEdit ? 'Password Baru (opsional)' : 'Password',
+                helperText: isEdit ? 'Kosongkan jika tidak ingin mengubah password' : null,
+              ),
+              obscureText: true,
+              validator: (v) {
+                if (!isEdit && (v == null || v.trim().isEmpty)) {
+                  return 'Wajib diisi';
+                }
+                return null;
+              },
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                style: const TextStyle(color: Colors.red, fontSize: 13),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context, false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _simpan,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

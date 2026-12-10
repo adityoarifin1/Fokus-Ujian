@@ -34,8 +34,19 @@ class _ManajemenSoalScreenState extends State<ManajemenSoalScreen> {
       _opsiBController.text = widget.soal!.opsiB;
       _opsiCController.text = widget.soal!.opsiC;
       _opsiDController.text = widget.soal!.opsiD;
-      _kunciJawaban = widget.soal!.jawabanBenar;
+      final kunci = widget.soal!.jawabanBenar.trim().toUpperCase();
+      _kunciJawaban = const ['A', 'B', 'C', 'D'].contains(kunci) ? kunci : 'A';
     }
+  }
+
+  @override
+  void dispose() {
+    _teksController.dispose();
+    _opsiAController.dispose();
+    _opsiBController.dispose();
+    _opsiCController.dispose();
+    _opsiDController.dispose();
+    super.dispose();
   }
 
   void _simpan() async {

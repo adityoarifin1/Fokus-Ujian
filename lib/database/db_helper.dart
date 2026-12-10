@@ -1,11 +1,11 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
-import 'package:crypto/crypto.dart';
-import 'dart:convert';
+import '../repositories/admin_repository.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
+  static final RegExp _sha256Pattern = RegExp(r'^[a-f0-9]{64}$');
 
   DatabaseHelper._init();
 
@@ -21,7 +21,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3, // Increment version for migration
+      version: 4, // Bump version to migrate plaintext guru password on existing DBs
       onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
@@ -33,15 +33,18 @@ class DatabaseHelper {
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Pertahankan data, lakukan migrasi skema perlahan
-    if (oldVersion < 3) {
-      // Migrasi password plaintext ke hash
+    // Pertahankan data, migrasi password plaintext yang tersisa menjadi hash SHA-256
+    if (oldVersion < 4) {
       final admins = await db.query('admin');
       for (var a in admins) {
-        if (a['password_hash'] == 'admin123' || a['password_hash'] == 'guru123') {
-          final bytes = utf8.encode(a['password_hash'] as String);
-          final hash = sha256.convert(bytes).toString();
-          await db.update('admin', {'password_hash': hash}, where: 'id_admin = ?', whereArgs: [a['id_admin']]);
+        final stored = a['password_hash'] as String? ?? '';
+        if (stored.isNotEmpty && !_sha256Pattern.hasMatch(stored)) {
+          await db.update(
+            'admin',
+            {'password_hash': AdminRepository.hashPassword(stored)},
+            where: 'id_admin = ?',
+            whereArgs: [a['id_admin']],
+          );
         }
       }
     }
@@ -63,17 +66,16 @@ class DatabaseHelper {
     ''');
 
     // Akun default admin
-    final adminBytes = utf8.encode('admin123');
     await db.insert('admin', {
       'username': 'admin',
-      'password_hash': sha256.convert(adminBytes).toString(),
+      'password_hash': AdminRepository.hashPassword('admin123'),
       'role': 'admin'
     });
 
     // Akun default guru
     await db.insert('admin', {
       'username': 'guru',
-      'password_hash': 'guru123',
+      'password_hash': AdminRepository.hashPassword('guru123'),
       'role': 'guru'
     });
 

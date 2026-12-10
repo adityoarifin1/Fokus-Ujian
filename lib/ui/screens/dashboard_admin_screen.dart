@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'kelola_guru_screen.dart';
+import 'login_screen.dart';
 
 class DashboardAdminScreen extends StatelessWidget {
   const DashboardAdminScreen({super.key});
@@ -14,7 +15,10 @@ class DashboardAdminScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
-              Navigator.pop(context);
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+              );
             },
           ),
         ],

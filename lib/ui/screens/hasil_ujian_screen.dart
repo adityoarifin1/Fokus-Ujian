@@ -65,6 +65,7 @@ class _HasilUjianScreenState extends State<HasilUjianScreen> {
     final total = soalList.length;
     final nilai = total > 0 ? (benar / total) * 100 : 0.0;
 
+    if (!mounted) return;
     setState(() {
       _jumlahBenar = benar;
       _jumlahSalah = salah;
@@ -86,9 +87,9 @@ class _HasilUjianScreenState extends State<HasilUjianScreen> {
         title: const Text('Hasil Ujian'),
         automaticallyImplyLeading: false,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Center(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

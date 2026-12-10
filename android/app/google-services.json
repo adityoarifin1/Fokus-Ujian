@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "486168674191",
+    "project_id": "fokusujian-fe1d5",
+    "storage_bucket": "fokusujian-fe1d5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:486168674191:android:90869d60120f91ef9755fa",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnzwLkcgMjdapoC_ITKt8fuoCib7AB3t4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

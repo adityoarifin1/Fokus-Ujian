@@ -11,6 +11,25 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "com.example.flutter_application_1/kiosk"
     }
 
+    private var isKioskEnabled: Boolean = false
+
+    @Suppress("DEPRECATION")
+    private fun applyImmersiveUi() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreNormalUi() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -18,28 +37,24 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "enableKioskMode" -> {
+                        isKioskEnabled = true
                         try {
                             startLockTask()
-                            window.decorView.systemUiVisibility = (
-                                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                )
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("LOCK_TASK_ERROR", e.message, null)
+                        } catch (_: Exception) {
+                            // Tetap aktifkan mode imersif meski lock task tidak didukung/ditolak
                         }
+                        applyImmersiveUi()
+                        result.success(true)
                     }
                     "disableKioskMode" -> {
+                        isKioskEnabled = false
                         try {
                             stopLockTask()
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("LOCK_TASK_ERROR", e.message, null)
+                        } catch (_: Exception) {
+                            // Abaikan jika lock task tidak aktif
                         }
+                        restoreNormalUi()
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
@@ -53,21 +68,13 @@ class MainActivity : FlutterActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
 
-        if (hasFocus) {
+        if (hasFocus && isKioskEnabled) {
             try {
                 startLockTask()
             } catch (_: Exception) {
                 // lock task unsupported; app still runs normally
             }
-
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                )
+            applyImmersiveUi()
         }
     }
-} 
+}

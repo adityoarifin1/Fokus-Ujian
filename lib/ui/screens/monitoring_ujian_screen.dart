@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/ujian.dart';
 import '../../models/peserta.dart';
+import '../../models/pelanggaran.dart';
 import '../../repositories/peserta_repository.dart';
 import '../../repositories/pelanggaran_repository.dart';
 import '../../repositories/jawaban_repository.dart';
@@ -22,8 +23,9 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
   final _soalRepo = SoalRepository();
 
   List<Peserta> _pesertaList = [];
-  Map<int, int> _pelanggaranCount = {};
+  Map<int, List<Pelanggaran>> _pelanggaranMap = {};
   Map<int, double> _nilaiPeserta = {};
+  Map<int, bool> _hasJawaban = {};
   bool _isLoading = true;
 
   @override
@@ -39,15 +41,17 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
     final kunciJawaban = {for (var s in soalList) s.idSoal!: s.jawabanBenar};
 
     final list = await _pesertaRepo.getPesertaByUjian(widget.ujian.idUjian!);
-    Map<int, int> counts = {};
+    Map<int, List<Pelanggaran>> pelanggaranMap = {};
     Map<int, double> nilai = {};
+    Map<int, bool> hasJwb = {};
 
     for (var p in list) {
       final pelanggaran = await _pelanggaranRepo.getPelanggaranPeserta(p.idPeserta!);
-      counts[p.idPeserta!] = pelanggaran.length;
+      pelanggaranMap[p.idPeserta!] = pelanggaran;
 
       // Hitung nilai peserta
       final jawabanList = await _jawabanRepo.getJawabanPeserta(p.idPeserta!);
+      hasJwb[p.idPeserta!] = jawabanList.isNotEmpty;
       final jawabanPeserta = {for (var j in jawabanList) j.idSoal: j.jawaban};
       int benar = 0;
       for (var soal in soalList) {
@@ -60,10 +64,12 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
       nilai[p.idPeserta!] = soalList.isNotEmpty ? (benar / soalList.length) * 100 : 0.0;
     }
 
+    if (!mounted) return;
     setState(() {
       _pesertaList = list;
-      _pelanggaranCount = counts;
+      _pelanggaranMap = pelanggaranMap;
       _nilaiPeserta = nilai;
+      _hasJawaban = hasJwb;
       _isLoading = false;
     });
   }
@@ -85,15 +91,19 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
                   itemCount: _pesertaList.length,
                   itemBuilder: (context, index) {
                     final p = _pesertaList[index];
-                    final pCount = _pelanggaranCount[p.idPeserta] ?? 0;
+                    final pelanggaranList = _pelanggaranMap[p.idPeserta] ?? [];
+                    final pCount = pelanggaranList.length;
+                    final hasAnswered = _hasJawaban[p.idPeserta] ?? false;
                     final nilai = _nilaiPeserta[p.idPeserta] ?? 0.0;
 
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: nilai >= 75 ? Colors.green : (nilai > 0 ? Colors.orange : Colors.grey),
+                          backgroundColor: !hasAnswered
+                              ? Colors.grey
+                              : (nilai >= 75 ? Colors.green : Colors.orange),
                           child: Text(
-                            nilai > 0 ? nilai.toStringAsFixed(0) : '-',
+                            hasAnswered ? nilai.toStringAsFixed(0) : '-',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                           ),
                         ),
@@ -122,7 +132,7 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
                                 child: const Text('Aman ✓',
                                     style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                               ),
-                        onTap: () => _showDetailDialog(p, pCount, nilai),
+                        onTap: () => _showDetailDialog(p, pelanggaranList, nilai, hasAnswered),
                       ),
                     );
                   },
@@ -130,44 +140,72 @@ class _MonitoringUjianScreenState extends State<MonitoringUjianScreen> {
     );
   }
 
-  void _showDetailDialog(Peserta p, int pelanggaranCount, double nilai) {
+  void _showDetailDialog(
+    Peserta p,
+    List<Pelanggaran> pelanggaranList,
+    double nilai,
+    bool hasAnswered,
+  ) {
+    final pelanggaranCount = pelanggaranList.length;
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
         title: Text('Detail: ${p.nama}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Identitas / NIS: ${p.identitas}'),
-            Text('Kelas: ${p.kelas}'),
-            const Divider(),
-            Row(
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Nilai Akhir: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('Identitas / NIS: ${p.identitas}'),
+                Text('Kelas: ${p.kelas}'),
+                const Divider(),
+                Row(
+                  children: [
+                    const Text('Nilai Akhir: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Text(
+                      hasAnswered ? nilai.toStringAsFixed(0) : '-',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 20,
+                        color: !hasAnswered
+                            ? Colors.grey
+                            : (nilai >= 75 ? Colors.green : Colors.red),
+                      ),
+                    ),
+                    if (hasAnswered)
+                      Text(
+                        nilai >= 75 ? ' (LULUS)' : ' (TIDAK LULUS)',
+                        style: TextStyle(color: nilai >= 75 ? Colors.green : Colors.red),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Text(
-                  nilai.toStringAsFixed(0),
+                  'Total Pelanggaran (Edge Touch): $pelanggaranCount',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    color: nilai >= 75 ? Colors.green : Colors.red,
+                    color: pelanggaranCount > 0 ? Colors.red : Colors.green,
                   ),
                 ),
-                Text(
-                  nilai >= 75 ? ' (LULUS)' : ' (TIDAK LULUS)',
-                  style: TextStyle(color: nilai >= 75 ? Colors.green : Colors.red),
-                ),
+                if (pelanggaranList.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text('Riwayat Pelanggaran:', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  ...pelanggaranList.map(
+                    (log) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '• ${log.jenisPelanggaran} (${log.posisiX.toStringAsFixed(0)}, ${log.posisiY.toStringAsFixed(0)}) — ${log.waktu}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Total Pelanggaran (Edge Touch): $pelanggaranCount',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: pelanggaranCount > 0 ? Colors.red : Colors.green,
-              ),
-            ),
-          ],
+          ),
         ),
         actions: [
           TextButton(

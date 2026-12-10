@@ -46,6 +46,8 @@ dependencies:
   cross_file: ^0.3.5+5
   crypto: ^3.0.7
   sqflite_common_ffi: ^2.4.3
+  firebase_core: ^5.2.0
+  cloud_firestore: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

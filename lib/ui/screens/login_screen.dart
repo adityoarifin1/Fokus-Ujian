@@ -17,6 +17,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String _error = '';
 
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
   void _login() async {
     final username = _usernameController.text.trim();
     final password = _passwordController.text.trim();
@@ -27,14 +34,13 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     final admin = await _adminRepo.validateLogin(username, password);
+    if (!mounted) return;
 
     setState(() {
       _isLoading = false;
     });
 
     if (admin != null) {
-      if (!mounted) return;
-      
       if (admin.role == 'admin') {
         Navigator.pushReplacement(
           context,

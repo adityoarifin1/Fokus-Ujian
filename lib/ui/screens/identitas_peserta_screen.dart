@@ -24,48 +24,56 @@ class _IdentitasPesertaScreenState extends State<IdentitasPesertaScreen> {
 
   bool _isLoading = false;
 
+  @override
+  void dispose() {
+    _namaController.dispose();
+    _kelasController.dispose();
+    _nisController.dispose();
+    _kodeController.dispose();
+    super.dispose();
+  }
+
   void _lanjut() async {
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
 
-      // Cari Ujian berdasarkan kode
-      final kode = _kodeController.text.trim();
-      final Ujian? ujian = await _ujianRepo.getUjianByKode(kode);
+      try {
+        // Cari Ujian berdasarkan kode
+        final kode = _kodeController.text.trim();
+        final Ujian? ujian = await _ujianRepo.getUjianByKode(kode);
 
-      if (ujian == null) {
-        setState(() => _isLoading = false);
-        if (mounted) {
+        if (!mounted) return;
+
+        if (ujian == null) {
+          setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Ujian dengan kode tersebut tidak ditemukan.')),
           );
+          return;
         }
-        return;
-      }
 
-      // Validasi status ujian — hanya yang statusnya 'Aktif' yang bisa diakses
-      if (ujian.status.toLowerCase() != 'aktif') {
-        setState(() => _isLoading = false);
-        if (mounted) {
+        // Validasi status ujian — hanya yang statusnya 'Aktif' yang bisa diakses
+        if (ujian.status.toLowerCase() != 'aktif') {
+          setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Ujian belum aktif atau sudah selesai. Status saat ini: ${ujian.status}')),
           );
+          return;
         }
-        return;
-      }
 
-      // Simpan data peserta
-      final peserta = Peserta(
-        idUjian: ujian.idUjian!,
-        nama: _namaController.text.trim(),
-        kelas: _kelasController.text.trim(),
-        identitas: _nisController.text.trim(),
-      );
+        // Simpan data peserta
+        final peserta = Peserta(
+          idUjian: ujian.idUjian!,
+          nama: _namaController.text.trim(),
+          kelas: _kelasController.text.trim(),
+          identitas: _nisController.text.trim(),
+        );
 
-      final idPeserta = await _pesertaRepo.insertPeserta(peserta);
-      
-      setState(() => _isLoading = false);
+        final idPeserta = await _pesertaRepo.insertPeserta(peserta);
+        if (!mounted) return;
 
-      if (mounted) {
+        setState(() => _isLoading = false);
+
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -74,6 +82,12 @@ class _IdentitasPesertaScreenState extends State<IdentitasPesertaScreen> {
               idPeserta: idPeserta,
             ),
           ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memproses peserta: $e')),
         );
       }
     }

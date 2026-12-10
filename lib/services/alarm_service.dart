@@ -23,15 +23,18 @@ class AlarmService {
           _isPlaying = true;
           _scheduleTingTungLoop();
         }
-      } else {
-        _isPlaying = true;
-        // Kembalikan plugin volume_controller khusus untuk Mobile
-        VolumeController.instance.setVolume(1.0);
-        
-        _player.setReleaseMode(ReleaseMode.loop);
-        await _player.play(AssetSource('alarm.mp3'));
+        return;
       }
-            await VolumeController.instance.setVolume(1.0);
+
+      _isPlaying = true;
+      try {
+        await VolumeController.instance.setVolume(1.0);
+      } catch (e) {
+        debugPrint('Warning: unable to force max volume: $e');
+      }
+
+      await _player.setReleaseMode(ReleaseMode.loop);
+      await _player.play(AssetSource('alarm.mp3'));
     } catch (e) {
       debugPrint('Error triggering alarm: $e');
     }
@@ -46,6 +49,18 @@ class AlarmService {
       debugPrint('ALARM STOPPED!');
     } catch (e) {
       debugPrint('Error stopping alarm: $e');
+    }
+  }
+
+  Future<void> dispose() async {
+    _isPlaying = false;
+    if (!kIsWeb) {
+      try {
+        await _player.stop();
+        await _player.dispose();
+      } catch (e) {
+        debugPrint('Error disposing alarm player: $e');
+      }
     }
   }
 }

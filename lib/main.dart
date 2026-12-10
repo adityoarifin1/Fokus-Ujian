@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'database/db_helper.dart';
+import 'repositories/admin_repository.dart';
+import 'repositories/soal_repository.dart';
+import 'repositories/ujian_repository.dart';
+import 'services/firebase_service.dart';
 import 'ui/screens/start_screen.dart';
 import 'ui/screens/identitas_peserta_screen.dart';
 import 'ui/screens/aturan_ujian_screen.dart';
@@ -30,11 +34,64 @@ void main() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
-  
-  // Inisialisasi database SQLite saat aplikasi mulai
+
+  // Inisialisasi Firebase (jika belum dikonfigurasi, otomatis fallback ke SQLite lokal)
+  await FirebaseService.initialize();
+
+  // Inisialisasi database SQLite lokal (juga berfungsi sebagai cache & fallback offline)
   final db = await DatabaseHelper.instance.database;
 
-  // Pastikan data demo terisi agar seluruh layar memiliki data realistis
+  if (FirebaseService.isReady) {
+    await AdminRepository().seedDefaultAccountsToCloud();
+    final cloudUjian = await UjianRepository().getSemuaUjian();
+    if (cloudUjian.isEmpty) {
+      final idUjian = await UjianRepository().insertUjian(
+        Ujian(
+          namaUjian: 'UTS Pemrograman Mobile',
+          mataPelajaran: 'Mobile Programming',
+          durasi: 60,
+          tanggal: '2026-10-20',
+          status: 'AKTIF',
+          kodeUjian: 'FOKUS2026',
+        ),
+      );
+      await SoalRepository().insertSoal(
+        Soal(
+          idUjian: idUjian,
+          teksSoal: 'Widget utama yang digunakan untuk membuat layout vertikal di Flutter adalah...',
+          opsiA: 'Row',
+          opsiB: 'Column',
+          opsiC: 'Stack',
+          opsiD: 'Container',
+          jawabanBenar: 'B',
+        ),
+      );
+      await SoalRepository().insertSoal(
+        Soal(
+          idUjian: idUjian,
+          teksSoal: 'Database relasional lokal yang umum digunakan pada aplikasi Flutter adalah...',
+          opsiA: 'Firebase',
+          opsiB: 'SQLite / sqflite',
+          opsiC: 'MongoDB',
+          opsiD: 'Redis',
+          jawabanBenar: 'B',
+        ),
+      );
+      await SoalRepository().insertSoal(
+        Soal(
+          idUjian: idUjian,
+          teksSoal: 'Mekanisme pencegahan contek pada FokusUjian mendeteksi interaksi pengguna di area...',
+          opsiA: 'Tengah layar',
+          opsiB: 'Tombol volume',
+          opsiC: 'Tepi layar (Edge Touch)',
+          opsiD: 'Sensor kamera',
+          jawabanBenar: 'C',
+        ),
+      );
+    }
+  }
+
+  // Pastikan data demo lokal terisi saat SQLite masih kosong
   final ujianCheck = await db.query('ujian');
   if (ujianCheck.isEmpty) {
     final idUjian = await db.insert('ujian', {

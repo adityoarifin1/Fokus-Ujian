@@ -31,8 +31,8 @@ class Pelanggaran {
       idPelanggaran: map['id_pelanggaran'],
       idPeserta: map['id_peserta'],
       waktu: map['waktu'],
-      posisiX: map['posisi_x'],
-      posisiY: map['posisi_y'],
+      posisiX: (map['posisi_x'] as num).toDouble(),
+      posisiY: (map['posisi_y'] as num).toDouble(),
       jenisPelanggaran: map['jenis_pelanggaran'],
     );
   }
